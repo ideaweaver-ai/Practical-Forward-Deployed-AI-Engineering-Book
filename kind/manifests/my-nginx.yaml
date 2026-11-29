@@ -1,0 +1,18 @@
+# Intentionally broken: bad image name "nginx1" → ImagePullBackOff.
+# Used by the triage agent demo: "Why is my-nginx not running?"
+apiVersion: v1
+kind: Pod
+metadata:
+  name: my-nginx
+  namespace: default
+  labels:
+    app: my-nginx
+    lab: broken-on-purpose
+spec:
+  restartPolicy: Always
+  containers:
+    - name: nginx
+      # Wrong on purpose — the real image is "nginx", not "nginx1".
+      image: nginx1
+      ports:
+        - containerPort: 80

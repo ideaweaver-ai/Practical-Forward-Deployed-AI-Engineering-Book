@@ -1,0 +1,18 @@
+# Kind cluster config for the Practical Forward-Deployed AI Engineering lab.
+# Single-node is enough for the triage-agent demos.
+#
+# Create with:
+#   kind create cluster --name kind --config kind/cluster-config.yaml
+#
+# The resulting kubectl context is: kind-kind
+kind: Cluster
+apiVersion: kind.x-k8s.io/v1alpha4
+name: kind
+nodes:
+  - role: control-plane
+    kubeadmConfigPatches:
+      - |
+        kind: InitConfiguration
+        nodeRegistration:
+          kubeletExtraArgs:
+            node-labels: "lab=practical-forward-deployed-ai"

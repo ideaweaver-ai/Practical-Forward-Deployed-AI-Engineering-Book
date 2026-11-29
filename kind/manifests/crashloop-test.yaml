@@ -1,0 +1,21 @@
+# Intentionally broken: container exits 1 after a short sleep → CrashLoopBackOff.
+# Used by the triage agent demo: "Why is crashloop-test failing?"
+apiVersion: v1
+kind: Pod
+metadata:
+  name: crashloop-test
+  namespace: default
+  labels:
+    app: crashloop-test
+    lab: broken-on-purpose
+spec:
+  restartPolicy: Always
+  containers:
+    - name: crash
+      image: busybox:1.36
+      command: ["/bin/sh", "-c"]
+      args:
+        - |
+          echo "crashloop-test: sleeping then exiting 1 (intentional failure)"
+          sleep 5
+          exit 1
