@@ -1,4 +1,4 @@
-# Kind cluster config for the Practical Forward-Deployed AI Engineering lab.
+# Kind cluster config for the local triage-agent lab.
 # Single-node is enough for the triage-agent demos.
 #
 # Create with:

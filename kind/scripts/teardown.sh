@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Delete the kind cluster used by this book lab.
+# Delete the kind cluster used by this lab.
 #
 # Usage (from the repo root):
 #   ./kind/scripts/teardown.sh

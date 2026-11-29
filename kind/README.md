@@ -1,6 +1,6 @@
 # Kind lab cluster
 
-Local Kubernetes lab used by the triage agent in this book.
+Local Kubernetes lab used by the triage agent.
 
 | Resource | Symptom | Root cause |
 |---|---|---|
@@ -10,7 +10,7 @@ Local Kubernetes lab used by the triage agent in this book.
 
 ## Quick start
 
-From the **repository root**:
+From the repository root:
 
 ```bash
 chmod +x kind/scripts/*.sh
@@ -19,5 +19,3 @@ chmod +x kind/scripts/*.sh
 ./kind/scripts/reset.sh      # recreate workloads without deleting the cluster
 ./kind/scripts/teardown.sh   # delete the kind cluster
 ```
-
-Full narrative walkthrough: [chapters/01-setting-up-kind.md](../chapters/01-setting-up-kind.md).

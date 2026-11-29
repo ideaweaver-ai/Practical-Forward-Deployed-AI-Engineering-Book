@@ -16,7 +16,7 @@ MANIFESTS="${KIND_DIR}/manifests"
 need() {
   if ! command -v "$1" >/dev/null 2>&1; then
     echo "error: required command not found: $1" >&2
-    echo "See chapters/01-setting-up-kind.md for install steps." >&2
+    echo "Install Docker, kind, and kubectl, then retry." >&2
     exit 1
   fi
 }

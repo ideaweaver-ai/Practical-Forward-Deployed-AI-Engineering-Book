@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sanity-check that the lab cluster looks like the book expects.
+# Sanity-check that the lab cluster has the expected failure scenarios.
 #
 # Usage (from the repo root):
 #   ./kind/scripts/verify.sh
