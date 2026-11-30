@@ -205,6 +205,9 @@ cython_debug/
 #   and can be added to the global gitignore or merged into this file. However, if you prefer, you
 #   could uncomment the following to ignore the entire vscode folder
 # .vscode/
+
+# Local Cursor agent rules (not part of the public lab)
+.cursor/
 # Temporary file for partial code execution
 tempCodeRunnerFile.py
 
@@ -229,3 +232,7 @@ __marimo__/
 chapters/
 *.docx
 *.pdf
+
+# Offline eval artifacts
+eval_results/
+.deepeval/
