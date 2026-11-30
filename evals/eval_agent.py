@@ -51,8 +51,15 @@ from evals.metrics import (
 from evals.plan_judge import plan_test_case
 from evals.report import print_summary, write_report
 from evals.tool_calls import ToolCallRecorder, expected_tools_from_golden
-from k8s_triage_agent.agent import PLANNER_MODEL, WORKER_MODEL, build_agent, run_agent
+from k8s_triage_agent.agent import (
+    PLANNER_MODEL,
+    RECURSION_LIMIT,
+    WORKER_MODEL,
+    build_agent,
+    run_agent,
+)
 from k8s_triage_agent.cluster import DEFAULT_NAMESPACE, cluster_snapshot, current_context
+from k8s_triage_agent.config.parameter_config import PARAMS_PATH
 
 GOLDENS_PATH = ROOT / "goldens" / "triage_goldens.json"
 TASK_COMPLETION = "Task Completion"
@@ -102,8 +109,10 @@ def run_metadata(kubectl_context: str) -> dict:
         "Planner model": PLANNER_MODEL,
         "Worker model": WORKER_MODEL,
         "Judge model": JUDGE_MODEL,
+        "Recursion limit": RECURSION_LIMIT,
         "Namespace": DEFAULT_NAMESPACE,
         "kubectl context": kubectl_context,
+        "Params file": str(PARAMS_PATH.relative_to(ROOT)),
         "Goldens file": str(GOLDENS_PATH.relative_to(ROOT)),
         "Prompts": "hardcoded (agent.py)",
     }

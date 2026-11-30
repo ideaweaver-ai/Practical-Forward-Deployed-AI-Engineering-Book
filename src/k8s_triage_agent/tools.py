@@ -15,10 +15,12 @@ from .cluster import (
     assert_namespace,
     run_kubectl,
 )
+from .guards import validate_tool_output
 
 
-def _ok(text: str) -> str:
-    return text if text.strip() else "(empty output)"
+def _ok(text: str, *, tool_name: str) -> str:
+    raw = text if text.strip() else "(empty output)"
+    return validate_tool_output(raw, tool_name=tool_name)
 
 
 def _fail(exc: Exception) -> str:
@@ -31,7 +33,10 @@ def get_pods(namespace: str = DEFAULT_NAMESPACE) -> str:
     Use this first to see what is failing (CrashLoopBackOff, ImagePullBackOff, Pending, Error)."""
     try:
         ns = assert_namespace(namespace)
-        return _ok(run_kubectl(["get", "pods", "-n", ns, "-o", "wide"]))
+        return _ok(
+            run_kubectl(["get", "pods", "-n", ns, "-o", "wide"]),
+            tool_name="get_pods",
+        )
     except ClusterError as exc:
         return _fail(exc)
 
@@ -42,7 +47,10 @@ def describe_pod(name: str, namespace: str = DEFAULT_NAMESPACE) -> str:
     Essential for CrashLoopBackOff and ImagePullBackOff root-cause analysis."""
     try:
         ns = assert_namespace(namespace)
-        return _ok(run_kubectl(["describe", "pod", name, "-n", ns]))
+        return _ok(
+            run_kubectl(["describe", "pod", name, "-n", ns]),
+            tool_name="describe_pod",
+        )
     except ClusterError as exc:
         return _fail(exc)
 
@@ -58,7 +66,8 @@ def get_logs(name: str, namespace: str = DEFAULT_NAMESPACE, tail: int = 80) -> s
             run_kubectl(
                 ["logs", name, "-n", ns, f"--tail={int(tail)}"],
                 check=False,
-            )
+            ),
+            tool_name="get_logs",
         )
     except ClusterError as exc:
         return _fail(exc)
@@ -74,7 +83,8 @@ def get_previous_logs(name: str, namespace: str = DEFAULT_NAMESPACE, tail: int =
             run_kubectl(
                 ["logs", name, "-n", ns, "--previous", f"--tail={int(tail)}"],
                 check=False,
-            )
+            ),
+            tool_name="get_previous_logs",
         )
     except ClusterError as exc:
         return _fail(exc)
@@ -90,7 +100,8 @@ def get_events(namespace: str = DEFAULT_NAMESPACE) -> str:
             run_kubectl(
                 ["get", "events", "-n", ns, "--sort-by=.lastTimestamp"],
                 check=False,
-            )
+            ),
+            tool_name="get_events",
         )
     except ClusterError as exc:
         return _fail(exc)
@@ -101,7 +112,10 @@ def get_services(namespace: str = DEFAULT_NAMESPACE) -> str:
     """List Services in a namespace (ClusterIP, ports, selector summary)."""
     try:
         ns = assert_namespace(namespace)
-        return _ok(run_kubectl(["get", "svc", "-n", ns, "-o", "wide"]))
+        return _ok(
+            run_kubectl(["get", "svc", "-n", ns, "-o", "wide"]),
+            tool_name="get_services",
+        )
     except ClusterError as exc:
         return _fail(exc)
 
@@ -112,7 +126,10 @@ def describe_service(name: str, namespace: str = DEFAULT_NAMESPACE) -> str:
     Use when traffic does not reach pods (wrong selector, no endpoints)."""
     try:
         ns = assert_namespace(namespace)
-        return _ok(run_kubectl(["describe", "svc", name, "-n", ns]))
+        return _ok(
+            run_kubectl(["describe", "svc", name, "-n", ns]),
+            tool_name="describe_service",
+        )
     except ClusterError as exc:
         return _fail(exc)
 
@@ -146,7 +163,10 @@ def get_endpoints(name: str, namespace: str = DEFAULT_NAMESPACE) -> str:
             parts.append("EndpointSlices:\n" + slices)
         if endpoints.strip():
             parts.append("Endpoints:\n" + endpoints)
-        return _ok("\n\n".join(parts) if parts else f"(no endpoints found for Service '{name}')")
+        return _ok(
+            "\n\n".join(parts) if parts else f"(no endpoints found for Service '{name}')",
+            tool_name="get_endpoints",
+        )
     except ClusterError as exc:
         return _fail(exc)
 
@@ -156,7 +176,10 @@ def get_deployments(namespace: str = DEFAULT_NAMESPACE) -> str:
     """List Deployments in a namespace (desired vs ready replicas)."""
     try:
         ns = assert_namespace(namespace)
-        return _ok(run_kubectl(["get", "deploy", "-n", ns, "-o", "wide"], check=False))
+        return _ok(
+            run_kubectl(["get", "deploy", "-n", ns, "-o", "wide"], check=False),
+            tool_name="get_deployments",
+        )
     except ClusterError as exc:
         return _fail(exc)
 

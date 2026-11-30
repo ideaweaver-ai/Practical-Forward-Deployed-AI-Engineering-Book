@@ -18,18 +18,30 @@ from dotenv import load_dotenv
 from langchain_core.prompts import ChatPromptTemplate
 
 from .cluster import DEFAULT_NAMESPACE
+from .config.parameter_config import params_config
 
 _ROOT_ENV = os.path.join(os.path.dirname(__file__), "..", "..", ".env")
 load_dotenv(_ROOT_ENV)
 
-# Prompt Hub identifiers (override with env if you rename them in LangSmith)
-PLANNER_PROMPT_NAME = os.getenv("LANGSMITH_PLANNER_PROMPT", "k8s-triage-planner")
-EXECUTOR_PROMPT_NAME = os.getenv("LANGSMITH_EXECUTOR_PROMPT", "k8s-triage-executor")
-RESPONDER_PROMPT_NAME = os.getenv("LANGSMITH_RESPONDER_PROMPT", "k8s-triage-responder")
+# Prompt Hub identifiers from params.yaml (env wins when set).
+PLANNER_PROMPT_NAME = (
+    os.getenv("LANGSMITH_PLANNER_PROMPT") or params_config.prompts.planner_prompt_name
+)
+EXECUTOR_PROMPT_NAME = (
+    os.getenv("LANGSMITH_EXECUTOR_PROMPT") or params_config.prompts.executor_prompt_name
+)
+RESPONDER_PROMPT_NAME = (
+    os.getenv("LANGSMITH_RESPONDER_PROMPT") or params_config.prompts.responder_prompt_name
+)
 
 # Optional tag / commit, e.g. "production" → pull "name:production"
-# Empty means latest commit.
-PROMPT_TAG = os.getenv("LANGSMITH_PROMPT_TAG", "").strip()
+# Empty means latest commit. Env overrides params.yaml prompts.tag.
+_PROMPT_TAG_ENV = os.getenv("LANGSMITH_PROMPT_TAG")
+PROMPT_TAG = (
+    _PROMPT_TAG_ENV.strip()
+    if _PROMPT_TAG_ENV is not None
+    else (params_config.prompts.tag or "")
+).strip()
 
 
 PLANNER_SYSTEM_PROMPT = """\

@@ -13,13 +13,17 @@ from deepeval.metrics import TaskCompletionMetric, ToolCorrectnessMetric
 
 from evals.adherence_judge import make_adherence_judge
 from evals.plan_judge import make_plan_judge
+from k8s_triage_agent.config.parameter_config import params_config
 
 ROOT = Path(__file__).resolve().parents[1]
-JUDGE_MODEL = os.getenv("TRIAGE_JUDGE_MODEL", "gpt-6-luna")
-THRESHOLD = float(os.getenv("TRIAGE_THRESHOLD", "0.7"))
+JUDGE_MODEL = os.getenv("TRIAGE_JUDGE_MODEL") or params_config.evals.judge_model
+THRESHOLD = float(
+    os.getenv("TRIAGE_THRESHOLD") or params_config.evals.threshold
+)
 
 RESULTS_DIR = ROOT / "eval_results"
 REPORTS_DIR = RESULTS_DIR / "reports"
+TRACES_DIR = RESULTS_DIR / "traces"
 
 PLAN_QUALITY_JUDGE = "Plan Quality (sees cluster)"
 ADHERENCE_JUDGE = "Plan Adherence (custom)"

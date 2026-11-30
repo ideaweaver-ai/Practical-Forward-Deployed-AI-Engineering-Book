@@ -1,15 +1,18 @@
 """
 Kubernetes triage agent — LangSmith prompt variant.
 
-Same plan-and-execute graph as ``agent.py``, but system prompts are loaded from
-LangSmith Prompt Hub (with a local fallback). Use this file when you want
-externalized prompt management; keep ``agent.py`` for the hardcoded baseline.
+Same plan-and-execute graph as ``agent.py`` (including Guardrails AI Hub
+nodes), but system prompts are loaded from LangSmith Prompt Hub (with a
+local fallback). Use this file when you want externalized prompt management;
+keep ``agent.py`` for the hardcoded baseline.
 
 Graph:
 
-    START ──► planner ──► executor ──(steps left?)──► executor ...
-                              │
-                              └──(all steps done)──► responder ──► END
+    START ──► input_guard ──(ok)──► planner ──► action_guard ──(ok)──► executor ...
+                    │                                  │                    │
+                    └──(blocked)──► guard_fallback ◄───┘                    │
+                                           ▲         └──(done)──► responder ──► output_guard
+                                           └────────────────(blocked)─────────────┘
 
 Push prompts once:
 
@@ -25,6 +28,7 @@ Run (from the project root, after ``pip install -e .``):
 from __future__ import annotations
 
 import argparse
+import logging
 import operator
 import os
 import sys
@@ -34,6 +38,7 @@ from typing import Annotated, TypedDict
 _ROOT = Path(__file__).resolve().parents[2]
 
 from dotenv import load_dotenv
+from guardrails.errors import ValidationError
 from langchain.agents import create_agent
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_openai import ChatOpenAI
@@ -45,6 +50,13 @@ from .cluster import (
     cluster_snapshot,
     current_context,
 )
+from .config.parameter_config import params_config
+from .guards import (
+    GENERIC_BLOCK_MESSAGE,
+    validate_input,
+    validate_output,
+    validate_plan,
+)
 from .prompts import (
     EXECUTOR_PROMPT_NAME,
     PLANNER_PROMPT_NAME,
@@ -55,8 +67,11 @@ from .tools import TOOL_LIST, TOOLS
 
 load_dotenv(_ROOT / ".env")
 
-PLANNER_MODEL = os.getenv("TRIAGE_PLANNER_MODEL", "gpt-6-luna")
-WORKER_MODEL = os.getenv("TRIAGE_WORKER_MODEL", "gpt-6-luna")
+logger = logging.getLogger(__name__)
+
+PLANNER_MODEL = os.getenv("TRIAGE_PLANNER_MODEL") or params_config.agent.planner_model
+WORKER_MODEL = os.getenv("TRIAGE_WORKER_MODEL") or params_config.agent.worker_model
+RECURSION_LIMIT = params_config.agent.recursion_limit
 
 
 def _as_text(content) -> str:
@@ -90,6 +105,9 @@ class PlanExecuteState(TypedDict):
     plan: list[str]
     past_steps: Annotated[list[tuple[str, str]], operator.add]
     response: str
+    guardrail_status: str
+    guardrail_stage: str
+    guardrail_message: str
 
 
 def build_agent(llm=None, planner_llm=None):
@@ -113,6 +131,61 @@ def build_agent(llm=None, planner_llm=None):
         system_prompt=executor_system,
         name="k8s_step_executor",
     )
+
+    def input_guard_node(state: PlanExecuteState) -> dict:
+        try:
+            validate_input(state["task"])
+        except ValidationError as error:
+            logger.info("Input guard blocked the run: %s", error)
+            return {
+                "guardrail_status": "exception",
+                "guardrail_stage": "input",
+                "guardrail_message": str(error),
+            }
+        return {
+            "guardrail_status": "ok",
+            "guardrail_stage": "input",
+            "guardrail_message": "",
+        }
+
+    def action_guard_node(state: PlanExecuteState) -> dict:
+        try:
+            if state.get("plan"):
+                validate_plan(state["plan"])
+        except ValidationError as error:
+            logger.info("Action guard blocked the plan: %s", error)
+            return {
+                "guardrail_status": "exception",
+                "guardrail_stage": "action",
+                "guardrail_message": str(error),
+            }
+        return {
+            "guardrail_status": "ok",
+            "guardrail_stage": "action",
+            "guardrail_message": "",
+        }
+
+    def output_guard_node(state: PlanExecuteState) -> dict:
+        try:
+            validate_output(state.get("response") or "")
+        except ValidationError as error:
+            logger.info("Output guard blocked the answer: %s", error)
+            return {
+                "guardrail_status": "exception",
+                "guardrail_stage": "output",
+                "guardrail_message": str(error),
+            }
+        return {
+            "guardrail_status": "ok",
+            "guardrail_stage": "output",
+            "guardrail_message": "",
+        }
+
+    def guard_fallback(state: PlanExecuteState) -> dict:
+        return {"plan": [], "response": GENERIC_BLOCK_MESSAGE}
+
+    def guardrail_router(state: PlanExecuteState) -> str:
+        return state.get("guardrail_status") or "ok"
 
     def planner(state: PlanExecuteState):
         snapshot = cluster_snapshot(DEFAULT_NAMESPACE)
@@ -155,21 +228,54 @@ def build_agent(llm=None, planner_llm=None):
         return {"response": _as_text(msg.content)}
 
     graph = StateGraph(PlanExecuteState)
+    graph.add_node("input_guard", input_guard_node)
     graph.add_node("planner", planner)
+    graph.add_node("action_guard", action_guard_node)
     graph.add_node("executor", executor)
     graph.add_node("responder", responder)
-    graph.add_edge(START, "planner")
-    graph.add_edge("planner", "executor")
-    graph.add_conditional_edges("executor", more_steps, ["executor", "responder"])
-    graph.add_edge("responder", END)
+    graph.add_node("output_guard", output_guard_node)
+    graph.add_node("guard_fallback", guard_fallback)
+
+    graph.add_edge(START, "input_guard")
+    graph.add_conditional_edges(
+        "input_guard",
+        guardrail_router,
+        {"ok": "planner", "exception": "guard_fallback"},
+    )
+    graph.add_edge("planner", "action_guard")
+    graph.add_conditional_edges(
+        "action_guard",
+        guardrail_router,
+        {"ok": "executor", "exception": "guard_fallback"},
+    )
+    graph.add_conditional_edges(
+        "executor",
+        more_steps,
+        {"executor": "executor", "responder": "responder"},
+    )
+    graph.add_edge("responder", "output_guard")
+    graph.add_conditional_edges(
+        "output_guard",
+        guardrail_router,
+        {"ok": END, "exception": "guard_fallback"},
+    )
+    graph.add_edge("guard_fallback", END)
     return graph.compile(name="k8s_triage_agent_langsmith")
 
 
 def run_agent(agent, task: str, callbacks=None, full: bool = False):
     """Run one triage question. Returns the answer string, or full state if full=True."""
     result = agent.invoke(
-        {"task": task, "past_steps": []},
-        config={"callbacks": callbacks or [], "recursion_limit": 20},
+        {
+            "task": task,
+            "past_steps": [],
+            "plan": [],
+            "response": "",
+            "guardrail_status": "ok",
+            "guardrail_stage": "",
+            "guardrail_message": "",
+        },
+        config={"callbacks": callbacks or [], "recursion_limit": RECURSION_LIMIT},
     )
     return result if full else result["response"]
 
@@ -217,7 +323,16 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     print(f"\nTASK: {question}\n")
+    logging.basicConfig(level=logging.WARNING, format="%(levelname)s:%(name)s: %(message)s")
+    logging.getLogger("opentelemetry").setLevel(logging.CRITICAL)
+
     state = run_agent(build_agent(), question, full=True)
+
+    if state.get("guardrail_status") == "exception":
+        stage = state.get("guardrail_stage") or "guard"
+        print(f"BLOCKED by {stage} guard.")
+        print(f"\nRESPONSE:\n{_as_text(state.get('response', ''))}")
+        return 0
 
     print("PLAN:")
     for n, step in enumerate(state.get("plan") or [], 1):

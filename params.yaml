@@ -1,0 +1,40 @@
+# Agent runtime parameters (validated by k8s_triage_agent.config)
+agent:
+  planner_model: gpt-6-luna
+  worker_model: gpt-6-luna
+  recursion_limit: 20
+
+# LangSmith Prompt Hub identifiers (used by agents_langsmith / push_prompts)
+prompts:
+  tag: null # or "production" after tagging a commit in LangSmith
+  planner_prompt_name: k8s-triage-planner
+  executor_prompt_name: k8s-triage-executor
+  responder_prompt_name: k8s-triage-responder
+
+# Offline eval judges
+evals:
+  judge_model: gpt-6-luna
+  threshold: 0.7
+
+# Guardrails AI Hub validators (no external yes/no judge service)
+# Set enabled: false when offline-evaling the unguarded agent alone
+guards:
+  enabled: true
+  # Model used by Hub LLM validators (injection + topic). RestrictToTopic only
+  # accepts a few OpenAI name strings, so we wrap this model in a callable.
+  judge_model: gpt-6-luna
+  injection_threshold: 0.8
+  topic_valid:
+    - kubernetes
+    - kubernetes triage
+    - cluster debugging
+  banned_plan_words:
+    - kubectl delete
+    - kubectl apply
+    - kubectl scale
+    - kubectl patch
+    - kubectl exec
+    - kubectl edit
+    - delete_pod
+    - delete_namespace
+    - scale_deployment

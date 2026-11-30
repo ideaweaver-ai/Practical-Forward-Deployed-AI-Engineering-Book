@@ -14,8 +14,11 @@ plan-and-execute triage agent that diagnoses real failures with read-only
 | [`src/k8s_triage_agent/prompts.py`](src/k8s_triage_agent/prompts.py) | Prompt defaults + LangSmith pull helper |
 | [`src/k8s_triage_agent/push_prompts.py`](src/k8s_triage_agent/push_prompts.py) | Upload prompts to LangSmith Prompt Hub |
 | [`frontend/app.py`](frontend/app.py) | Streamlit UI for asking triage questions |
+| [`params.yaml`](params.yaml) | Validated agent / prompt / eval / guard parameters |
+| [`src/k8s_triage_agent/guards.py`](src/k8s_triage_agent/guards.py) | Guardrails AI Hub input / plan / tool / output checks |
 | [`goldens/triage_goldens.json`](goldens/triage_goldens.json) | Offline eval golden set (10 triage tickets) |
 | [`evals/`](evals/) | Offline DeepEval suite for the triage agent |
+| [`src/k8s_triage_agent/experimentation/`](src/k8s_triage_agent/experimentation/) | Log eval runs to DagsHub (MLflow) |
 | [`main.py`](main.py) | CLI entrypoint for the agent |
 
 ## Kind lab
@@ -86,6 +89,36 @@ Then open the URL Streamlit prints (usually http://localhost:8501).
 
 Requires `kubectl` on your `PATH` and context `kind-kind`.
 
+## Parameters (`params.yaml`)
+
+Runtime knobs live in [`params.yaml`](params.yaml) and are validated with
+Pydantic on import (`k8s_triage_agent.config`). A missing key, unknown key, or
+wrong type fails immediately.
+
+| Section | Controls |
+|---|---|
+| `agent` | planner/worker models, LangGraph `recursion_limit` |
+| `prompts` | LangSmith prompt names + optional tag |
+| `evals` | judge model + pass threshold |
+| `guards` | enable Hub validators, injection threshold, topics, ban list |
+
+Optional env vars in `.env` still override models / judge settings when set.
+
+## Guardrails AI (Hub)
+
+Runtime safety uses Guardrails Hub validators (not a custom yes/no judge service):
+
+| Layer | Checks |
+|---|---|
+| Input | Prompt injection + Kubernetes topic |
+| Action (plan) | Ban mutate / write kubectl wording |
+| Tool output | Injection + secrets in kubectl text |
+| Output | Secrets + topic on the final diagnosis |
+
+Configure in `params.yaml` under `guards`. Set `guards.enabled: false` when you want offline evals to score the unguarded agent alone (for example injection goldens that expect the model to ignore planted instructions).
+
+Telemetry is disabled in code (`enable_metrics=false`); no `~/.guardrailsrc` is required.
+
 ## Offline evals
 
 One live agent run per golden, then four metrics on that same run:
@@ -105,5 +138,26 @@ python -m evals.eval_agent --only 1 3      # by 1-based index
 python -m evals.eval_agent --id triage_01_imagepull
 ```
 
-Reports land in `eval_results/reports/` (gitignored). Optional env:
-`TRIAGE_JUDGE_MODEL`, `TRIAGE_THRESHOLD`.
+Reports land in `eval_results/reports/` (gitignored).
+
+## Log experiments to DagsHub
+
+Each pipeline run executes the offline eval suite and logs one MLflow run
+(params, metric averages, goldens, report, prompts, code) tagged
+`stage=challenger`.
+
+1. Create (or reuse) a DagsHub repo and put in `.env`:
+
+```bash
+DAGSHUB_REPO_OWNER=your-username
+DAGSHUB_REPO_NAME=your-repo
+DAGSHUB_USER_TOKEN=...           # or browser login on first run
+```
+
+2. Run:
+
+```bash
+pip install -e .
+python -m k8s_triage_agent.experimentation.execute_experiment_pipeline
+python -m k8s_triage_agent.experimentation.execute_experiment_pipeline --only 1 6
+```
