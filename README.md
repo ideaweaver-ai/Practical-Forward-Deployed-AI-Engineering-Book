@@ -10,6 +10,7 @@ plan-and-execute triage agent that diagnoses real failures with read-only
 |---|---|
 | [`kind/`](kind/) | Cluster config, broken manifests, setup/reset/teardown scripts |
 | [`src/k8s_triage_agent/`](src/k8s_triage_agent/) | Plan-and-execute Kubernetes triage agent |
+| [`frontend/app.py`](frontend/app.py) | Streamlit UI for asking triage questions |
 | [`main.py`](main.py) | CLI entrypoint for the agent |
 
 ## Kind lab
@@ -26,7 +27,7 @@ chmod +x kind/scripts/*.sh
 | Pod `my-nginx` | ImagePullBackOff | Bad image `nginx1` |
 | Service `broken-service` | No endpoints | Selector `app: wrong-label` |
 
-## Triage agent
+## Install the Python app
 
 ```bash
 python3 -m venv .venv
@@ -36,9 +37,19 @@ pip install -e .
 cp .env.example .env               # set OPENAI_API_KEY
 ```
 
+## Triage agent (CLI)
+
 ```bash
 python main.py --snapshot
 python main.py "Why is my-nginx not running?"
 ```
+
+## Triage agent (Streamlit UI)
+
+```bash
+streamlit run frontend/app.py
+```
+
+Then open the URL Streamlit prints (usually http://localhost:8501).
 
 Requires `kubectl` on your `PATH` and context `kind-kind`.

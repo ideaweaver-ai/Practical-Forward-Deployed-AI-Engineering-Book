@@ -248,10 +248,15 @@ def build_agent(llm=None, planner_llm=None):
 
 
 def run_agent(agent, task: str, callbacks=None, full: bool = False):
-    """Run one triage question. Returns the answer string, or full state if full=True."""
+    """Run one triage question. Returns the answer string, or full state if full=True.
+
+    recursion_limit=20 caps LangGraph supersteps for one run. A typical triage
+    pass is about 1 planner + <=8 executor visits + 1 responder; 20 leaves
+    headroom without allowing runaway loops.
+    """
     result = agent.invoke(
         {"task": task, "past_steps": []},
-        config={"callbacks": callbacks or [], "recursion_limit": 40},
+        config={"callbacks": callbacks or [], "recursion_limit": 20},
     )
     return result if full else result["response"]
 
