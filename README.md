@@ -234,6 +234,17 @@ Workflow `AWS_REGION` is `us-west-2` (keep scripts on the same region).
 Run **CD Pipeline** from the Actions tab (or push to `main`). The job summary
 prints the LoadBalancer URL when ready.
 
+After the app is on EKS, apply the same intentional failures Kind used
+(so you can triage without a local Kind cluster):
+
+```bash
+aws eks update-kubeconfig --name k8s-triage --region us-west-2
+./scripts/apply-broken-lab.sh
+```
+
+Then open the LoadBalancer URL and ask e.g. `Why is my-nginx not running?`
+The in-pod agent talks to EKS via its ServiceAccount (no Kind kubeconfig).
+
 Local image check (optional):
 
 ```bash

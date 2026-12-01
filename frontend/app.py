@@ -1,8 +1,13 @@
 """Streamlit UI for the Kubernetes triage agent.
 
-Run from the repository root (venv activated, Kind lab up, .env configured):
+Local (Kind):
 
+    ./kind/scripts/setup.sh
     streamlit run frontend/app.py
+
+EKS: deploy via CD, then apply the same broken workloads onto the cluster:
+
+    ./scripts/apply-broken-lab.sh
 """
 
 from __future__ import annotations
@@ -50,8 +55,8 @@ st.set_page_config(
 
 st.title("Kubernetes Triage Agent")
 st.caption(
-    "Plan-and-execute LangGraph agent that diagnoses real Kind cluster failures "
-    "with read-only kubectl tools."
+    "Plan-and-execute LangGraph agent that diagnoses real cluster failures "
+    "(Kind locally, or EKS in the cloud) with read-only kubectl tools."
 )
 
 ready, context_or_error = _cluster_ready()
@@ -62,11 +67,15 @@ with st.sidebar:
         st.success(f"context: `{context_or_error}`")
         st.info(f"namespace: `{DEFAULT_NAMESPACE}`")
     else:
-        st.error("Cannot reach kubectl / Kind cluster")
+        st.error("Cannot reach kubectl / cluster")
         st.code(context_or_error)
         st.markdown(
-            "Start the lab from the repo root:\n\n"
-            "```bash\n./kind/scripts/setup.sh\n./kind/scripts/verify.sh\n```"
+            "Local Kind lab:\n\n"
+            "```bash\n./kind/scripts/setup.sh\n./kind/scripts/verify.sh\n```\n\n"
+            "EKS: the pod uses its ServiceAccount (in-cluster). "
+            "If this still fails after CD, check RBAC on `k8s-triage-agent`.\n\n"
+            "Broken demo workloads on the current kubectl context:\n\n"
+            "```bash\n./scripts/apply-broken-lab.sh\n```"
         )
 
     st.header("Observability")
@@ -87,7 +96,7 @@ question = st.text_area(
     "Ask a triage question",
     value=st.session_state.get("question", EXAMPLE_QUESTIONS[0]),
     height=100,
-    help="Ask about a pod or service in the Kind lab, the same way you would ask a teammate.",
+    help="Ask about a pod or service in the lab namespace, the same way you would ask a teammate.",
 )
 st.session_state.question = question
 
