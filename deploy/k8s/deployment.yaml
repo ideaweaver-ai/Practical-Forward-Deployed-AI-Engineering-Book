@@ -1,0 +1,51 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: k8s-triage-agent
+  namespace: triage
+  labels:
+    app: k8s-triage-agent
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: k8s-triage-agent
+  template:
+    metadata:
+      labels:
+        app: k8s-triage-agent
+    spec:
+      serviceAccountName: k8s-triage-agent
+      containers:
+        - name: triage
+          # IMAGE_PLACEHOLDER is replaced by CD (registry/repo:sha).
+          image: IMAGE_PLACEHOLDER
+          imagePullPolicy: Always
+          ports:
+            - name: http
+              containerPort: 8501
+          envFrom:
+            - secretRef:
+                name: k8s-triage-agent-env
+          env:
+            - name: TRIAGE_NAMESPACE
+              value: "default"
+            - name: TRIAGE_ALLOWED_NAMESPACES
+              value: "default,triage"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "2"
+              memory: "4Gi"
+          readinessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 45
+            periodSeconds: 20

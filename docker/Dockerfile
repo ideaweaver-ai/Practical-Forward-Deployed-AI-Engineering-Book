@@ -1,13 +1,16 @@
-# Kubernetes triage agent — Streamlit UI + LangGraph package.
+# Kubernetes triage agent — Streamlit UI + LangGraph package (runtime only).
 # Expects OPENAI_API_KEY (and optional LangSmith / guard settings) at runtime.
 # kubectl talks to whatever kubeconfig you mount or inject (Kind, EKS, …).
+#
+# Deliberately excludes eval extras (deepeval / mlflow / dagshub) and the
+# Guardrails RestrictToTopic Hub package (torch + NVIDIA CUDA wheels).
 
 FROM python:3.12-slim
 
 WORKDIR /app
 
 # kubectl for read-only cluster tools used by the agent
-ARG KUBECTL_VERSION=v1.31.4
+ARG KUBECTL_VERSION=v1.37.0
 RUN apt-get update \
     && apt-get install -y --no-install-recommends curl ca-certificates \
     && curl -fsSL -o /usr/local/bin/kubectl \
@@ -24,14 +27,20 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     STREAMLIT_SERVER_HEADLESS=true \
     STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 
-# Dependency layer first (code changes should not always reinstall wheels).
-# pyproject.toml declares readme="README.md"; create a stub so pip/hatch do not
-# require README.md from the build context (.dockerignore may omit *.md).
+# ---- dependency layer (stable; code changes should not reinstall wheels) ----
+# Install from requirements.txt (runtime only). Keep the BuildKit pip cache
+# mount and do NOT pass --no-cache-dir, or the mount is useless.
+COPY requirements.txt ./
+RUN --mount=type=cache,target=/root/.cache/pip \
+    pip install -r requirements.txt
+
+# pyproject.toml declares readme="README.md"; stub it so hatch does not need
+# the real README (.dockerignore omits *.md).
 COPY pyproject.toml ./
 RUN printf '%s\n' '# llmops-book' > README.md
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/pip \
-    pip install --no-cache-dir .
+    pip install --no-deps .
 
 COPY frontend ./frontend
 COPY params.yaml ./params.yaml

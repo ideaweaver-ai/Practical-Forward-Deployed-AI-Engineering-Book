@@ -14,15 +14,22 @@ dependencies = [
     "python-dotenv>=1.2.2",
     "langsmith>=0.3.0",
     "streamlit>=1.32.0",
-    "deepeval>=2.0.0",
     "pyyaml>=6.0",
-    "mlflow>=2.14.0",
-    "dagshub>=0.3.0",
+    # Runtime Guardrails Hub validators (no RestrictToTopic — that package
+    # pulls torch + CUDA wheels even when the classifier is disabled).
     "guardrails-ai>=0.6.0",
     "guardrails-ai-prompt-injection-detector>=0.0.1",
-    "guardrails-ai-restrict-to-topic>=0.0.1",
     "guardrails-ai-ban-list>=0.0.1",
     "guardrails-ai-secrets-present>=0.0.1",
+]
+
+[project.optional-dependencies]
+# Offline evals + DagsHub experiment logging (Ch. 5–6). Not needed in the
+# Streamlit/EKS serving image.
+eval = [
+    "deepeval>=2.0.0",
+    "mlflow>=2.14.0",
+    "dagshub>=0.3.0",
 ]
 
 [project.scripts]

@@ -7,9 +7,14 @@ Layers:
 3. tool output — kubectl text treated as untrusted (injection + secrets)
 4. output — final diagnosis (secrets + on-topic)
 
-All validators come from Guardrails Hub packages. There is no external
-yes/no judge service. Failures use ``on_fail="exception"`` and raise
-``ValidationError``. If a Hub call cannot run, we fail closed.
+Injection, ban-list, and secrets use Guardrails Hub packages. On-topic
+checks use the same OpenAI + keyword path we previously passed into Hub
+``RestrictToTopic``, but **without** installing that Hub package — its
+declared deps pull PyTorch and NVIDIA CUDA wheels even when
+``disable_classifier=True``, which balloons the serving image.
+
+Failures use ``on_fail="exception"`` / ``ValidationError``. If a check
+cannot run, we fail closed.
 
 Toggle with ``params.yaml`` → ``guards.enabled``.
 """
@@ -106,8 +111,8 @@ def _keyword_topics(text: str, topics: list[str]) -> list[str]:
     return []
 
 
-def _topic_llm_callable(text: str, topics: list[str]) -> list:
-    """Custom LLM for RestrictToTopic (Hub string names are limited to gpt-3.5/4/4o)."""
+def _topics_present(text: str, topics: list[str]) -> list[str]:
+    """OpenAI topic classify with keyword fallback (no local torch classifier)."""
     client = OpenAI()
     response = client.chat.completions.create(
         model=_judge_model(),
@@ -144,6 +149,19 @@ def _topic_llm_callable(text: str, topics: list[str]) -> list:
         return present
     return _keyword_topics(text, topics)
 
+
+def _assert_on_topic(text: str) -> None:
+    """Fail closed when text is off-topic for configured ``topic_valid`` labels."""
+    topics = list(params_config.guards.topic_valid)
+    try:
+        present = _topics_present(text, topics)
+    except Exception as exc:
+        _fail_closed("topic", exc)
+        return
+    if not present:
+        raise ValidationError(GENERIC_BLOCK_MESSAGE)
+
+
 @lru_cache(maxsize=1)
 def _injection_validator():
     from guardrails_ai.prompt_injection_detector import PromptInjectionDetector
@@ -153,21 +171,6 @@ def _injection_validator():
     return PromptInjectionDetector(
         threshold=cfg.injection_threshold,
         llm_callable=_judge_model(),
-        on_fail="exception",
-    )
-
-
-@lru_cache(maxsize=1)
-def _topic_validator():
-    from guardrails_ai.restricttotopic import RestrictToTopic
-
-    cfg = params_config.guards
-    return RestrictToTopic(
-        valid_topics=list(cfg.topic_valid),
-        invalid_topics=[],
-        disable_classifier=True,
-        disable_llm=False,
-        llm_callable=_topic_llm_callable,
         on_fail="exception",
     )
 
@@ -192,9 +195,7 @@ def _secrets_validator():
 
 @lru_cache(maxsize=1)
 def input_guard() -> Guard:
-    # Topic first, then injection: injection LLM calls are heavier and were
-    # observed to make a following topic call return empty with gpt-6-luna.
-    return Guard().use(_topic_validator(), _injection_validator())
+    return Guard().use(_injection_validator())
 
 
 @lru_cache(maxsize=1)
@@ -209,7 +210,7 @@ def tool_output_guard() -> Guard:
 
 @lru_cache(maxsize=1)
 def output_guard() -> Guard:
-    return Guard().use(_secrets_validator(), _topic_validator())
+    return Guard().use(_secrets_validator())
 
 
 def validate_input(task: str) -> ValidationOutcome | None:
@@ -217,6 +218,9 @@ def validate_input(task: str) -> ValidationOutcome | None:
     if not _guards_enabled():
         return None
     try:
+        # Topic first, then injection: injection LLM calls are heavier and were
+        # observed to make a following topic call return empty with gpt-6-luna.
+        _assert_on_topic(task)
         return input_guard().validate(task)
     except ValidationError:
         raise
@@ -267,7 +271,9 @@ def validate_output(answer: str) -> ValidationOutcome | None:
     if not _guards_enabled():
         return None
     try:
-        return output_guard().validate(answer)
+        outcome = output_guard().validate(answer)
+        _assert_on_topic(answer)
+        return outcome
     except ValidationError:
         raise
     except Exception as exc:

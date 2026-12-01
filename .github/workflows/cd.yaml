@@ -1,13 +1,20 @@
 name: CD Pipeline
 
-# Build the triage Streamlit image and push it to Amazon ECR.
-# Secrets required in the GitHub repo:
+# 1) Build & push the Streamlit triage image to Amazon ECR
+# 2) Deploy that image to the EKS cluster (namespace: triage)
+#
+# Secrets required:
 #   AWS_ACCESS_KEY_ID
 #   AWS_SECRET_ACCESS_KEY
-#   ECR_REPOSITORY          (ECR repo name; set via ./scripts/set-github-aws-secrets.sh)
-#
-# Trigger manually, or automatically on relevant pushes to main.
-# (Wire workflow_run → CI later if you add a CI Pipeline workflow.)
+#   ECR_REPOSITORY
+#   EKS_CLUSTER_NAME
+#   OPENAI_API_KEY                 (app runtime)
+# Optional:
+#   LANGSMITH_API_KEY
+#   LANGSMITH_AGENT_ID
+#   LANGSMITH_AGENT_ENVIRONMENT
+#   LANGSMITH_ENDPOINT
+#   LANGSMITH_TRACING              (default "true" if API key set)
 
 on:
   push:
@@ -19,6 +26,7 @@ on:
       - pyproject.toml
       - requirements.txt
       - docker/**
+      - deploy/k8s/**
       - .github/workflows/cd.yaml
   workflow_dispatch:
 
@@ -28,12 +36,17 @@ permissions:
 env:
   AWS_REGION: us-west-2
   ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
+  EKS_CLUSTER_NAME: ${{ secrets.EKS_CLUSTER_NAME }}
+  K8S_NAMESPACE: triage
 
 jobs:
   build-and-push:
     name: Build & push image to ECR
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    outputs:
+      image_uri: ${{ steps.image.outputs.uri }}
+      image_sha: ${{ steps.vars.outputs.sha }}
     steps:
       - name: Check out the commit to build
         uses: actions/checkout@v7
@@ -67,7 +80,6 @@ jobs:
         id: vars
         run: echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
 
-      # Two tags: commit SHA (pin / rollback) and latest (convenience pull).
       - name: Build & push triage image
         uses: docker/build-push-action@v7
         with:
@@ -80,12 +92,107 @@ jobs:
           cache-from: type=gha,scope=triage-ecr
           cache-to: type=gha,mode=max,scope=triage-ecr
 
-      - name: Show pushed image
+      - name: Export image URI
+        id: image
         run: |
+          URI="${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.vars.outputs.sha }}"
+          echo "uri=${URI}" >> "$GITHUB_OUTPUT"
           {
             echo "### Pushed to ECR"
             echo '```'
-            echo "${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.vars.outputs.sha }}"
+            echo "${URI}"
             echo "${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest"
             echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  deploy:
+    name: Deploy image to EKS
+    needs: build-and-push
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out manifests
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Install kubectl
+        uses: azure/setup-kubectl@v4
+        with:
+          version: v1.37.0
+
+      - name: Update kubeconfig for EKS
+        run: |
+          aws eks update-kubeconfig \
+            --name "$EKS_CLUSTER_NAME" \
+            --region "$AWS_REGION"
+
+      - name: Apply namespace + RBAC
+        run: |
+          kubectl apply -f deploy/k8s/namespace.yaml
+          kubectl apply -f deploy/k8s/rbac.yaml
+
+      - name: Upsert app runtime secret
+        env:
+          OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
+          LANGSMITH_API_KEY: ${{ secrets.LANGSMITH_API_KEY }}
+          LANGSMITH_AGENT_ID: ${{ secrets.LANGSMITH_AGENT_ID }}
+          LANGSMITH_AGENT_ENVIRONMENT: ${{ secrets.LANGSMITH_AGENT_ENVIRONMENT }}
+          LANGSMITH_ENDPOINT: ${{ secrets.LANGSMITH_ENDPOINT }}
+          LANGSMITH_TRACING: ${{ secrets.LANGSMITH_TRACING }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${OPENAI_API_KEY}" ]]; then
+            echo "error: OPENAI_API_KEY secret is required to run the triage app" >&2
+            exit 1
+          fi
+          TRACING="${LANGSMITH_TRACING:-}"
+          if [[ -z "${TRACING}" && -n "${LANGSMITH_API_KEY}" ]]; then
+            TRACING=true
+          fi
+          kubectl -n "$K8S_NAMESPACE" create secret generic k8s-triage-agent-env \
+            --from-literal=OPENAI_API_KEY="${OPENAI_API_KEY}" \
+            --from-literal=LANGSMITH_API_KEY="${LANGSMITH_API_KEY:-}" \
+            --from-literal=LANGSMITH_AGENT_ID="${LANGSMITH_AGENT_ID:-}" \
+            --from-literal=LANGSMITH_AGENT_ENVIRONMENT="${LANGSMITH_AGENT_ENVIRONMENT:-local}" \
+            --from-literal=LANGSMITH_ENDPOINT="${LANGSMITH_ENDPOINT:-https://api.smith.langchain.com}" \
+            --from-literal=LANGSMITH_TRACING="${TRACING:-false}" \
+            --dry-run=client -o yaml | kubectl apply -f -
+
+      - name: Apply Deployment + Service with new image
+        env:
+          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
+        run: |
+          set -euo pipefail
+          sed "s|IMAGE_PLACEHOLDER|${IMAGE_URI}|g" deploy/k8s/deployment.yaml \
+            | kubectl apply -f -
+          kubectl apply -f deploy/k8s/service.yaml
+          kubectl -n "$K8S_NAMESPACE" rollout status deployment/k8s-triage-agent --timeout=300s
+
+      - name: Show service endpoint
+        run: |
+          {
+            echo "### Deployed to EKS"
+            echo "- cluster: \`${EKS_CLUSTER_NAME}\`"
+            echo "- namespace: \`${K8S_NAMESPACE}\`"
+            echo "- image: \`${{ needs.build-and-push.outputs.image_uri }}\`"
+            echo
+            echo '```'
+            kubectl -n "$K8S_NAMESPACE" get deploy,svc,pods -o wide
+            echo '```'
+            echo
+            LB="$(kubectl -n "$K8S_NAMESPACE" get svc k8s-triage-agent -o jsonpath='{.status.loadBalancer.ingress[0].hostname}{.status.loadBalancer.ingress[0].ip}')"
+            if [[ -n "${LB}" ]]; then
+              echo "Streamlit URL (once the load balancer is ready): http://${LB}"
+            else
+              echo "LoadBalancer hostname not ready yet — check:"
+              echo '`kubectl -n triage get svc k8s-triage-agent`'
+            fi
           } >> "$GITHUB_STEP_SUMMARY"

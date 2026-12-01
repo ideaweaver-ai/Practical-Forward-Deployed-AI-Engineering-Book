@@ -20,8 +20,7 @@ evals:
 # Set enabled: false when offline-evaling the unguarded agent alone
 guards:
   enabled: true
-  # Model used by Hub LLM validators (injection + topic). RestrictToTopic only
-  # accepts a few OpenAI name strings, so we wrap this model in a callable.
+  # Model used by Hub injection + the local OpenAI topic check.
   judge_model: gpt-6-luna
   injection_threshold: 0.8
   topic_valid:

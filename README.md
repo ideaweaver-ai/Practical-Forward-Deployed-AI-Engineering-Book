@@ -15,7 +15,8 @@ plan-and-execute triage agent that diagnoses real failures with read-only
 | [`src/k8s_triage_agent/push_prompts.py`](src/k8s_triage_agent/push_prompts.py) | Upload prompts to LangSmith Prompt Hub |
 | [`frontend/app.py`](frontend/app.py) | Streamlit UI for asking triage questions |
 | [`docker/Dockerfile`](docker/Dockerfile) | Container image for the Streamlit triage agent |
-| [`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) | Build & push the image to Amazon ECR |
+| [`deploy/k8s/`](deploy/k8s/) | Kubernetes manifests for EKS (Deployment + LoadBalancer) |
+| [`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) | Build→ECR, then deploy→EKS |
 | [`params.yaml`](params.yaml) | Validated agent / prompt / eval / guard parameters |
 | [`src/k8s_triage_agent/guards.py`](src/k8s_triage_agent/guards.py) | Guardrails AI Hub input / plan / tool / output checks |
 | [`goldens/triage_goldens.json`](goldens/triage_goldens.json) | Offline eval golden set (10 triage tickets) |
@@ -43,7 +44,8 @@ chmod +x kind/scripts/*.sh
 python3 -m venv .venv
 source .venv/bin/activate          # Windows: .venv\Scripts\activate
 pip install -U pip
-pip install -e .
+pip install -e .                   # runtime (agent + Streamlit + guards)
+# pip install -e ".[eval]"         # also DeepEval + MLflow + DagsHub (Ch. 5–6)
 cp .env.example .env               # set OPENAI_API_KEY
 ```
 
@@ -129,11 +131,14 @@ Optional env vars in `.env` still override models / judge settings when set.
 
 ## Guardrails AI (Hub)
 
-Runtime safety uses Guardrails Hub validators (not a custom yes/no judge service):
+Runtime safety uses Guardrails Hub validators for injection, ban-list, and
+secrets. On-topic checks use the same OpenAI + keyword path (no local
+classifier) — we intentionally **do not** install Hub `RestrictToTopic`,
+which pulls PyTorch + NVIDIA CUDA wheels into the serving image.
 
 | Layer | Checks |
 |---|---|
-| Input | Prompt injection + Kubernetes topic |
+| Input | Kubernetes topic + prompt injection |
 | Action (plan) | Ban mutate / write kubectl wording |
 | Tool output | Injection + secrets in kubectl text |
 | Output | Secrets + topic on the final diagnosis |
@@ -155,7 +160,7 @@ One live agent run per golden, then four metrics on that same run:
 
 ```bash
 ./kind/scripts/setup.sh          # Kind lab with the three failures
-pip install -e .                 # includes deepeval
+pip install -e ".[eval]"         # runtime + deepeval / mlflow / dagshub
 python -m evals.eval_agent                 # all 10 goldens
 python -m evals.eval_agent --only 1 3      # by 1-based index
 python -m evals.eval_agent --id triage_01_imagepull
@@ -180,45 +185,54 @@ DAGSHUB_USER_TOKEN=...           # or browser login on first run
 2. Run:
 
 ```bash
-pip install -e .
+pip install -e ".[eval]"
 python -m k8s_triage_agent.experimentation.execute_experiment_pipeline
 python -m k8s_triage_agent.experimentation.execute_experiment_pipeline --only 1 6
 ```
 
-## CD: build & push to Amazon ECR
+## CD: ECR + EKS
 
-[`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) builds [`docker/Dockerfile`](docker/Dockerfile)
-(Streamlit triage UI + agent + `kubectl`) and pushes to ECR.
+[`.github/workflows/cd.yaml`](.github/workflows/cd.yaml):
 
-**GitHub Actions secrets** (repo → Settings → Secrets):
+1. Build [`docker/Dockerfile`](docker/Dockerfile) and push to **ECR**
+   (runtime deps only — no DeepEval/MLflow, no PyTorch/CUDA)
+2. Deploy that image to **EKS** (`deploy/k8s/`, namespace `triage`, LoadBalancer)
+
+### One-time AWS setup (local scripts)
+
+```bash
+./scripts/create-ecr-repo.sh      # prompts for region + ECR name
+./scripts/create-eks-cluster.sh   # prompts for region, cluster name, node type
+# recommendation: 1 × t3.xlarge (enough for Streamlit + agent + EKS add-ons)
+```
+
+`create-eks-cluster.sh` needs [eksctl](https://eksctl.io/) and usually takes
+15–20 minutes.
+
+### GitHub Actions secrets
 
 | Secret | Purpose |
 |---|---|
-| `AWS_ACCESS_KEY_ID` | IAM user/role key with ECR push rights |
+| `AWS_ACCESS_KEY_ID` | IAM key (ECR push + EKS deploy) |
 | `AWS_SECRET_ACCESS_KEY` | Matching secret |
-| `ECR_REPOSITORY` | ECR repository name (must match `create-ecr-repo.sh`) |
+| `ECR_REPOSITORY` | ECR repository name |
+| `EKS_CLUSTER_NAME` | EKS cluster name |
+| `OPENAI_API_KEY` | Runtime key for the app on EKS |
 
-Or set them with the helper (requires `gh auth login`):
+Optional LangSmith secrets: `LANGSMITH_API_KEY`, `LANGSMITH_AGENT_ID`,
+`LANGSMITH_AGENT_ENVIRONMENT`, `LANGSMITH_ENDPOINT`, `LANGSMITH_TRACING`.
 
 ```bash
 export AWS_ACCESS_KEY_ID=AKIA...
 export AWS_SECRET_ACCESS_KEY=...
 ./scripts/set-github-aws-secrets.sh
-# prompts: also set ECR_REPOSITORY? [y/N]
+# prompts for ECR_REPOSITORY, EKS_CLUSTER_NAME, OPENAI_API_KEY
 ```
 
-Create the ECR repository once (idempotent; prompts for region and name):
+Workflow `AWS_REGION` is `us-west-2` (keep scripts on the same region).
 
-```bash
-./scripts/create-ecr-repo.sh
-```
-
-Use the same values in `.github/workflows/cd.yaml` (`AWS_REGION`,
-`ECR_REPOSITORY`). CD can also create the repo if it is missing. Images are
-tagged with the commit SHA and `latest`.
-
-Run from the Actions tab (**CD Pipeline** → Run workflow), or push a change
-under `src/`, `frontend/`, `docker/`, or `params.yaml` to `main`.
+Run **CD Pipeline** from the Actions tab (or push to `main`). The job summary
+prints the LoadBalancer URL when ready.
 
 Local image check (optional):
 
@@ -226,5 +240,3 @@ Local image check (optional):
 docker build -f docker/Dockerfile -t k8s-triage-agent:local .
 docker run --rm -p 8501:8501 --env-file .env k8s-triage-agent:local
 ```
-
-Mount or inject a kubeconfig if the container should talk to a real cluster.

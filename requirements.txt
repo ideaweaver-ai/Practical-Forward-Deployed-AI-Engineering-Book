@@ -1,3 +1,6 @@
+# Runtime deps for the triage agent + Streamlit UI (matches pyproject.toml).
+# For offline evals / DagsHub:  pip install -r requirements-eval.txt
+# or:  pip install -e ".[eval]"
 langchain>=1.0.0
 langchain-core>=1.5.3
 langchain-openai>=1.4.2
@@ -7,12 +10,8 @@ pydantic>=2.0.0
 python-dotenv>=1.2.2
 langsmith>=0.3.0
 streamlit>=1.32.0
-deepeval>=2.0.0
 pyyaml>=6.0
-mlflow>=2.14.0
-dagshub>=0.3.0
 guardrails-ai>=0.6.0
 guardrails-ai-prompt-injection-detector>=0.0.1
-guardrails-ai-restrict-to-topic>=0.0.1
 guardrails-ai-ban-list>=0.0.1
 guardrails-ai-secrets-present>=0.0.1
