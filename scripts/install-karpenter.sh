@@ -204,6 +204,9 @@ fi
 echo
 echo "==> 6/7 Helm install Karpenter ${KARPENTER_VERSION}"
 helm registry logout public.ecr.aws 2>/dev/null || true
+# replicas=1: default chart wants 2 pods with zone topology spread. Our lab
+# has a single managed bootstrap node, so the 2nd pod stays Pending forever
+# and helm --wait hangs until timeout.
 helm upgrade --install karpenter oci://public.ecr.aws/karpenter/karpenter \
   --version "${KARPENTER_VERSION}" \
   --namespace "${KARPENTER_NAMESPACE}" \
@@ -211,6 +214,7 @@ helm upgrade --install karpenter oci://public.ecr.aws/karpenter/karpenter \
   --set "settings.clusterName=${CLUSTER_NAME}" \
   --set "settings.interruptionQueue=${CLUSTER_NAME}" \
   --set "settings.enableZonalShift=${ENABLE_ZONAL_SHIFT}" \
+  --set replicas=1 \
   --set controller.resources.requests.cpu=200m \
   --set controller.resources.requests.memory=256Mi \
   --set controller.resources.limits.cpu=1 \
