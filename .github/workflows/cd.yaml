@@ -44,8 +44,10 @@ jobs:
     name: Build & push image to ECR
     runs-on: ubuntu-latest
     timeout-minutes: 45
+    # Only pass the git SHA across jobs. Do NOT pass the full image URI as a
+    # job output: if ECR_REPOSITORY is a secret, GitHub redacts any output that
+    # contains that value and the deploy job receives an empty image string.
     outputs:
-      image_uri: ${{ steps.image.outputs.uri }}
       image_sha: ${{ steps.vars.outputs.sha }}
     steps:
       - name: Check out the commit to build
@@ -92,17 +94,12 @@ jobs:
           cache-from: type=gha,scope=triage-ecr
           cache-to: type=gha,mode=max,scope=triage-ecr
 
-      - name: Export image URI
-        id: image
+      - name: Summarize pushed tags
         run: |
-          URI="${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.vars.outputs.sha }}"
-          echo "uri=${URI}" >> "$GITHUB_OUTPUT"
           {
             echo "### Pushed to ECR"
-            echo '```'
-            echo "${URI}"
-            echo "${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest"
-            echo '```'
+            echo "- registry: \`${{ steps.login-ecr.outputs.registry }}\`"
+            echo "- tag: \`${{ steps.vars.outputs.sha }}\` (+ \`latest\`)"
           } >> "$GITHUB_STEP_SUMMARY"
 
   deploy:
@@ -122,6 +119,10 @@ jobs:
           aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
           aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
           aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
 
       - name: Install kubectl
         uses: azure/setup-kubectl@v4
@@ -168,21 +169,33 @@ jobs:
 
       - name: Apply Deployment + Service with new image
         env:
-          IMAGE_URI: ${{ needs.build-and-push.outputs.image_uri }}
+          IMAGE_SHA: ${{ needs.build-and-push.outputs.image_sha }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
           set -euo pipefail
+          if [[ -z "${ECR_REPOSITORY}" || -z "${IMAGE_SHA}" || -z "${ECR_REGISTRY}" ]]; then
+            echo "error: missing ECR_REPOSITORY, IMAGE_SHA, or ECR_REGISTRY" >&2
+            exit 1
+          fi
+          # Rebuild URI in this job (secrets are available here; cross-job
+          # outputs that embed secret values get blanked by GitHub).
+          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_SHA}"
+          echo "Deploying ${IMAGE_URI}"
           sed "s|IMAGE_PLACEHOLDER|${IMAGE_URI}|g" deploy/k8s/deployment.yaml \
             | kubectl apply -f -
           kubectl apply -f deploy/k8s/service.yaml
           kubectl -n "$K8S_NAMESPACE" rollout status deployment/k8s-triage-agent --timeout=300s
 
       - name: Show service endpoint
+        env:
+          IMAGE_SHA: ${{ needs.build-and-push.outputs.image_sha }}
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
+          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_SHA}"
           {
             echo "### Deployed to EKS"
-            echo "- cluster: \`${EKS_CLUSTER_NAME}\`"
             echo "- namespace: \`${K8S_NAMESPACE}\`"
-            echo "- image: \`${{ needs.build-and-push.outputs.image_uri }}\`"
+            echo "- image tag: \`${IMAGE_SHA}\`"
             echo
             echo '```'
             kubectl -n "$K8S_NAMESPACE" get deploy,svc,pods -o wide
