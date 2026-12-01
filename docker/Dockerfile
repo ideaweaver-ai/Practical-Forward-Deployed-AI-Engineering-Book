@@ -25,7 +25,10 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     STREAMLIT_BROWSER_GATHER_USAGE_STATS=false
 
 # Dependency layer first (code changes should not always reinstall wheels).
-COPY pyproject.toml README.md ./
+# pyproject.toml declares readme="README.md"; create a stub so pip/hatch do not
+# require README.md from the build context (.dockerignore may omit *.md).
+COPY pyproject.toml ./
+RUN printf '%s\n' '# llmops-book' > README.md
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --no-cache-dir .
