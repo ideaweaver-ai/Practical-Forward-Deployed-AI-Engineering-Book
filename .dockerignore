@@ -19,6 +19,7 @@ build
 agent-transcripts
 .cursor
 **/.dockerignore
-README.md
+# Keep README.md in the build context — pyproject.toml declares readme="README.md"
+# and `pip install .` fails without it.
 *.md
-!params.yaml
+!README.md

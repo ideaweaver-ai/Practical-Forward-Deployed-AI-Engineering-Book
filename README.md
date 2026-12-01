@@ -196,10 +196,26 @@ python -m k8s_triage_agent.experimentation.execute_experiment_pipeline --only 1 
 |---|---|
 | `AWS_ACCESS_KEY_ID` | IAM user/role key with ECR push rights |
 | `AWS_SECRET_ACCESS_KEY` | Matching secret |
+| `ECR_REPOSITORY` | ECR repository name (must match `create-ecr-repo.sh`) |
 
-Defaults in the workflow: region `us-west-2`, repository `k8s-triage-agent`
-(created automatically if missing). Images are tagged with the commit SHA and
-`latest`.
+Or set them with the helper (requires `gh auth login`):
+
+```bash
+export AWS_ACCESS_KEY_ID=AKIA...
+export AWS_SECRET_ACCESS_KEY=...
+./scripts/set-github-aws-secrets.sh
+# prompts: also set ECR_REPOSITORY? [y/N]
+```
+
+Create the ECR repository once (idempotent; prompts for region and name):
+
+```bash
+./scripts/create-ecr-repo.sh
+```
+
+Use the same values in `.github/workflows/cd.yaml` (`AWS_REGION`,
+`ECR_REPOSITORY`). CD can also create the repo if it is missing. Images are
+tagged with the commit SHA and `latest`.
 
 Run from the Actions tab (**CD Pipeline** → Run workflow), or push a change
 under `src/`, `frontend/`, `docker/`, or `params.yaml` to `main`.

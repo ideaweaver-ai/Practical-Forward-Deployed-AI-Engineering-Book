@@ -4,6 +4,7 @@ name: CD Pipeline
 # Secrets required in the GitHub repo:
 #   AWS_ACCESS_KEY_ID
 #   AWS_SECRET_ACCESS_KEY
+#   ECR_REPOSITORY          (ECR repo name; set via ./scripts/set-github-aws-secrets.sh)
 #
 # Trigger manually, or automatically on relevant pushes to main.
 # (Wire workflow_run → CI later if you add a CI Pipeline workflow.)
@@ -26,7 +27,7 @@ permissions:
 
 env:
   AWS_REGION: us-west-2
-  ECR_REPOSITORY: k8s-triage-agent
+  ECR_REPOSITORY: ${{ secrets.ECR_REPOSITORY }}
 
 jobs:
   build-and-push:
@@ -76,8 +77,8 @@ jobs:
           tags: |
             ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.vars.outputs.sha }}
             ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
-          cache-from: type=gha,scope=k8s-triage-agent
-          cache-to: type=gha,mode=max,scope=k8s-triage-agent
+          cache-from: type=gha,scope=triage-ecr
+          cache-to: type=gha,mode=max,scope=triage-ecr
 
       - name: Show pushed image
         run: |
