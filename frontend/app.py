@@ -15,6 +15,9 @@ from k8s_triage_agent.cluster import (
     cluster_snapshot,
     current_context,
 )
+from k8s_triage_agent.tracing import configure_langsmith_tracing, tracing_status_line
+
+configure_langsmith_tracing()
 
 EXAMPLE_QUESTIONS = [
     "Why is my-nginx not running?",
@@ -65,6 +68,9 @@ with st.sidebar:
             "Start the lab from the repo root:\n\n"
             "```bash\n./kind/scripts/setup.sh\n./kind/scripts/verify.sh\n```"
         )
+
+    st.header("Observability")
+    st.caption(tracing_status_line())
 
     st.header("Examples")
     for example in EXAMPLE_QUESTIONS:

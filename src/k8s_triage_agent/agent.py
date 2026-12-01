@@ -55,8 +55,10 @@ from .guards import (
     validate_plan,
 )
 from .tools import TOOL_LIST, TOOLS
+from .tracing import configure_langsmith_tracing, invoke_traced, tracing_status_line
 
 logger = logging.getLogger(__name__)
+configure_langsmith_tracing()
 
 load_dotenv(_ROOT / ".env")
 
@@ -351,20 +353,18 @@ def run_agent(agent, task: str, callbacks=None, full: bool = False):
     ``recursion_limit`` comes from params.yaml (agent.recursion_limit). A typical
     triage pass is about 1 planner + <=8 executor visits + 1 responder; the
     configured limit leaves headroom without allowing runaway loops.
+
+    When LangSmith tracing is on, the root span Input/Output are ``task`` /
+    ``response`` (see ``tracing.invoke_traced``).
     """
-    result = agent.invoke(
-        {
-            "task": task,
-            "past_steps": [],
-            "plan": [],
-            "response": "",
-            "guardrail_status": "ok",
-            "guardrail_stage": "",
-            "guardrail_message": "",
-        },
-        config={"callbacks": callbacks or [], "recursion_limit": RECURSION_LIMIT},
+    return invoke_traced(
+        agent,
+        task=task,
+        callbacks=callbacks,
+        recursion_limit=RECURSION_LIMIT,
+        variant="hardcoded",
+        full=full,
     )
-    return result if full else result["response"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -392,6 +392,7 @@ def main(argv: list[str] | None = None) -> int:
 
     print(f"context: {ctx}")
     print(f"namespace: {DEFAULT_NAMESPACE}")
+    print(tracing_status_line())
 
     if args.snapshot:
         print()

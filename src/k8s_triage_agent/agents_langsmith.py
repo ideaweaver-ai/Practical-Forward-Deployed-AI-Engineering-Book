@@ -64,10 +64,12 @@ from .prompts import (
     load_system_prompt,
 )
 from .tools import TOOL_LIST, TOOLS
+from .tracing import configure_langsmith_tracing, invoke_traced, tracing_status_line
 
 load_dotenv(_ROOT / ".env")
 
 logger = logging.getLogger(__name__)
+configure_langsmith_tracing()
 
 PLANNER_MODEL = os.getenv("TRIAGE_PLANNER_MODEL") or params_config.agent.planner_model
 WORKER_MODEL = os.getenv("TRIAGE_WORKER_MODEL") or params_config.agent.worker_model
@@ -265,19 +267,14 @@ def build_agent(llm=None, planner_llm=None):
 
 def run_agent(agent, task: str, callbacks=None, full: bool = False):
     """Run one triage question. Returns the answer string, or full state if full=True."""
-    result = agent.invoke(
-        {
-            "task": task,
-            "past_steps": [],
-            "plan": [],
-            "response": "",
-            "guardrail_status": "ok",
-            "guardrail_stage": "",
-            "guardrail_message": "",
-        },
-        config={"callbacks": callbacks or [], "recursion_limit": RECURSION_LIMIT},
+    return invoke_traced(
+        agent,
+        task=task,
+        callbacks=callbacks,
+        recursion_limit=RECURSION_LIMIT,
+        variant="langsmith-prompts",
+        full=full,
     )
-    return result if full else result["response"]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -306,6 +303,7 @@ def main(argv: list[str] | None = None) -> int:
     print(f"context: {ctx}")
     print(f"namespace: {DEFAULT_NAMESPACE}")
     print("prompts: LangSmith (with local fallback)")
+    print(tracing_status_line())
 
     if args.snapshot:
         print()

@@ -1,0 +1,90 @@
+name: CD Pipeline
+
+# Build the triage Streamlit image and push it to Amazon ECR.
+# Secrets required in the GitHub repo:
+#   AWS_ACCESS_KEY_ID
+#   AWS_SECRET_ACCESS_KEY
+#
+# Trigger manually, or automatically on relevant pushes to main.
+# (Wire workflow_run → CI later if you add a CI Pipeline workflow.)
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - src/**
+      - frontend/**
+      - params.yaml
+      - pyproject.toml
+      - requirements.txt
+      - docker/**
+      - .github/workflows/cd.yaml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  AWS_REGION: us-west-2
+  ECR_REPOSITORY: k8s-triage-agent
+
+jobs:
+  build-and-push:
+    name: Build & push image to ECR
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out the commit to build
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        uses: aws-actions/amazon-ecr-login@v2
+
+      - name: Ensure ECR repository exists
+        run: |
+          aws ecr describe-repositories \
+            --repository-names "$ECR_REPOSITORY" \
+            --region "$AWS_REGION" >/dev/null 2>&1 \
+            || aws ecr create-repository \
+                 --repository-name "$ECR_REPOSITORY" \
+                 --region "$AWS_REGION"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Resolve image tag
+        id: vars
+        run: echo "sha=${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      # Two tags: commit SHA (pin / rollback) and latest (convenience pull).
+      - name: Build & push triage image
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: docker/Dockerfile
+          push: true
+          tags: |
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.vars.outputs.sha }}
+            ${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest
+          cache-from: type=gha,scope=k8s-triage-agent
+          cache-to: type=gha,mode=max,scope=k8s-triage-agent
+
+      - name: Show pushed image
+        run: |
+          {
+            echo "### Pushed to ECR"
+            echo '```'
+            echo "${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:${{ steps.vars.outputs.sha }}"
+            echo "${{ steps.login-ecr.outputs.registry }}/${{ env.ECR_REPOSITORY }}:latest"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"

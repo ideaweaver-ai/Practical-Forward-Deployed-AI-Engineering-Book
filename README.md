@@ -14,6 +14,8 @@ plan-and-execute triage agent that diagnoses real failures with read-only
 | [`src/k8s_triage_agent/prompts.py`](src/k8s_triage_agent/prompts.py) | Prompt defaults + LangSmith pull helper |
 | [`src/k8s_triage_agent/push_prompts.py`](src/k8s_triage_agent/push_prompts.py) | Upload prompts to LangSmith Prompt Hub |
 | [`frontend/app.py`](frontend/app.py) | Streamlit UI for asking triage questions |
+| [`docker/Dockerfile`](docker/Dockerfile) | Container image for the Streamlit triage agent |
+| [`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) | Build & push the image to Amazon ECR |
 | [`params.yaml`](params.yaml) | Validated agent / prompt / eval / guard parameters |
 | [`src/k8s_triage_agent/guards.py`](src/k8s_triage_agent/guards.py) | Guardrails AI Hub input / plan / tool / output checks |
 | [`goldens/triage_goldens.json`](goldens/triage_goldens.json) | Offline eval golden set (10 triage tickets) |
@@ -54,13 +56,34 @@ python main.py --snapshot
 python main.py "Why is my-nginx not running?"
 ```
 
+## LangSmith tracing
+
+LangSmith’s current setup uses **agent addressing** (same vars as the
+“Configure environment” panel in the UI). Create the agent once in LangSmith,
+copy its **Agent ID**, then set:
+
+```bash
+LANGSMITH_TRACING=true
+LANGSMITH_ENDPOINT=https://api.smith.langchain.com
+LANGSMITH_API_KEY=...
+LANGSMITH_AGENT_ID=fde-book          # your Agent ID from LangSmith
+LANGSMITH_AGENT_ENVIRONMENT=local    # local | development | staging | production
+```
+
+Do **not** also set `LANGSMITH_PROJECT` / `LANGCHAIN_PROJECT` — they conflict
+with agent addressing and can prevent traces from landing.
+
+The CLI prints `LangSmith tracing: on  agent=...  env=...` at startup. In
+LangSmith, select that agent → Tracing → environment `local`. Helpers live in
+[`src/k8s_triage_agent/tracing.py`](src/k8s_triage_agent/tracing.py).
+
 ## LangSmith prompts (separate entrypoint)
 
 Externalized prompts live in LangSmith. The LangSmith variant is
 `agents_langsmith.py` — it does **not** change `agent.py`.
 
 1. Create an API key at [smith.langchain.com](https://smith.langchain.com) → **Settings → API Keys**
-2. Put `LANGSMITH_API_KEY=...` in `.env`
+2. Put `LANGSMITH_API_KEY=...` in `.env` (same key as tracing)
 3. Push the default prompts once:
 
 ```bash
@@ -161,3 +184,31 @@ pip install -e .
 python -m k8s_triage_agent.experimentation.execute_experiment_pipeline
 python -m k8s_triage_agent.experimentation.execute_experiment_pipeline --only 1 6
 ```
+
+## CD: build & push to Amazon ECR
+
+[`.github/workflows/cd.yaml`](.github/workflows/cd.yaml) builds [`docker/Dockerfile`](docker/Dockerfile)
+(Streamlit triage UI + agent + `kubectl`) and pushes to ECR.
+
+**GitHub Actions secrets** (repo → Settings → Secrets):
+
+| Secret | Purpose |
+|---|---|
+| `AWS_ACCESS_KEY_ID` | IAM user/role key with ECR push rights |
+| `AWS_SECRET_ACCESS_KEY` | Matching secret |
+
+Defaults in the workflow: region `us-west-2`, repository `k8s-triage-agent`
+(created automatically if missing). Images are tagged with the commit SHA and
+`latest`.
+
+Run from the Actions tab (**CD Pipeline** → Run workflow), or push a change
+under `src/`, `frontend/`, `docker/`, or `params.yaml` to `main`.
+
+Local image check (optional):
+
+```bash
+docker build -f docker/Dockerfile -t k8s-triage-agent:local .
+docker run --rm -p 8501:8501 --env-file .env k8s-triage-agent:local
+```
+
+Mount or inject a kubeconfig if the container should talk to a real cluster.
