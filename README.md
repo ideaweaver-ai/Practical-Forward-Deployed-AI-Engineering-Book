@@ -258,6 +258,19 @@ are Pending or idle:
 
 See `deploy/karpenter/` (`EC2NodeClass` + `NodePool`).
 
+### Optional: monitoring (CloudWatch + Prometheus/Grafana)
+
+Requires a live EKS cluster (recreate with `./scripts/create-eks-cluster.sh`
+if you tore the lab down).
+
+```bash
+./scripts/install-cloudwatch-observability.sh   # control-plane logs + Container Insights
+./scripts/install-prometheus-grafana.sh         # Grafana LoadBalancer URL printed at end
+# Grafana login: admin / triage-lab  (change after first login)
+```
+
+Values: `deploy/monitoring/kube-prometheus-stack-values.yaml`.
+
 Local image check (optional):
 
 ```bash

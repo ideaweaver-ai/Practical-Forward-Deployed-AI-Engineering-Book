@@ -135,5 +135,8 @@ echo "  2) Ensure ECR_REPOSITORY / AWS keys / OPENAI_API_KEY secrets exist"
 echo "  3) Run the CD Pipeline workflow (build→ECR→deploy to EKS)"
 echo "  4) Optional — Karpenter node autoscaling on this cluster:"
 echo "       ./scripts/install-karpenter.sh"
+echo "  5) Optional — monitoring:"
+echo "       ./scripts/install-cloudwatch-observability.sh"
+echo "       ./scripts/install-prometheus-grafana.sh"
 echo
 echo "Remember: .github/workflows/cd.yaml AWS_REGION must match ${AWS_REGION}."
