@@ -261,7 +261,8 @@ See `deploy/karpenter/` (`EC2NodeClass` + `NodePool`).
 ### Optional: monitoring (CloudWatch + Prometheus/Grafana)
 
 Requires a live EKS cluster (recreate with `./scripts/create-eks-cluster.sh`
-if you tore the lab down).
+if you tore the lab down). Teaching notes:
+`chapters/11-eks-observability-cloudwatch-prometheus-grafana.md` (local manuscript).
 
 ```bash
 ./scripts/install-cloudwatch-observability.sh   # control-plane logs + Container Insights
