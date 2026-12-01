@@ -133,5 +133,7 @@ echo "  1) Store the cluster name as a GitHub secret (EKS_CLUSTER_NAME):"
 echo "       ./scripts/set-github-aws-secrets.sh"
 echo "  2) Ensure ECR_REPOSITORY / AWS keys / OPENAI_API_KEY secrets exist"
 echo "  3) Run the CD Pipeline workflow (build→ECR→deploy to EKS)"
+echo "  4) Optional — Karpenter node autoscaling on this cluster:"
+echo "       ./scripts/install-karpenter.sh"
 echo
 echo "Remember: .github/workflows/cd.yaml AWS_REGION must match ${AWS_REGION}."

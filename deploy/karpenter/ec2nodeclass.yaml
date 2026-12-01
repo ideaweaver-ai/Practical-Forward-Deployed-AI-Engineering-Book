@@ -1,0 +1,32 @@
+# EC2NodeClass — AWS settings for nodes Karpenter launches.
+# Placeholders __CLUSTER_NAME__ are substituted by scripts/install-karpenter.sh.
+apiVersion: karpenter.k8s.aws/v1
+kind: EC2NodeClass
+metadata:
+  name: triage-default
+  annotations:
+    kubernetes.io/description: "Lab EC2NodeClass for the k8s triage cluster"
+spec:
+  role: "KarpenterNodeRole-__CLUSTER_NAME__"
+  amiSelectorTerms:
+    - alias: al2023@latest
+  subnetSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: "__CLUSTER_NAME__"
+  securityGroupSelectorTerms:
+    - tags:
+        karpenter.sh/discovery: "__CLUSTER_NAME__"
+  tags:
+    karpenter.sh/discovery: "__CLUSTER_NAME__"
+    lab: "llmops-book"
+  metadataOptions:
+    httpEndpoint: enabled
+    httpProtocolIPv6: disabled
+    httpPutResponseHopLimit: 2
+    httpTokens: required
+  blockDeviceMappings:
+    - deviceName: /dev/xvda
+      ebs:
+        volumeSize: 50Gi
+        volumeType: gp3
+        encrypted: true

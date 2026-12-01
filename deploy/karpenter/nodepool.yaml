@@ -1,0 +1,48 @@
+# NodePool — when pods are Pending, Karpenter picks instance types that fit.
+# Lab limits keep spend bounded (cpu: 16 ≈ a few t3.xlarge-class nodes).
+apiVersion: karpenter.sh/v1
+kind: NodePool
+metadata:
+  name: triage-general
+  annotations:
+    kubernetes.io/description: "Lab NodePool — on-demand CPU nodes for triage workloads"
+spec:
+  weight: 10
+  limits:
+    cpu: "16"
+    memory: 64Gi
+  disruption:
+    consolidationPolicy: WhenEmptyOrUnderutilized
+    consolidateAfter: 5m
+  template:
+    metadata:
+      labels:
+        lab: llmops-book
+        intent: triage
+    spec:
+      nodeClassRef:
+        group: karpenter.k8s.aws
+        kind: EC2NodeClass
+        name: triage-default
+      expireAfter: 24h
+      requirements:
+        - key: kubernetes.io/arch
+          operator: In
+          values: ["amd64"]
+        - key: kubernetes.io/os
+          operator: In
+          values: ["linux"]
+        - key: karpenter.sh/capacity-type
+          operator: In
+          values: ["on-demand"]
+        # Prefer familiar lab sizes; Karpenter still picks the cheapest fit.
+        - key: node.kubernetes.io/instance-type
+          operator: In
+          values:
+            - t3.large
+            - t3.xlarge
+            - t3.2xlarge
+            - t3a.large
+            - t3a.xlarge
+            - m5.large
+            - m5.xlarge

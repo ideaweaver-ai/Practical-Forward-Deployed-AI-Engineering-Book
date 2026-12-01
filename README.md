@@ -245,6 +245,19 @@ aws eks update-kubeconfig --name k8s-triage --region us-west-2
 Then open the LoadBalancer URL and ask e.g. `Why is my-nginx not running?`
 The in-pod agent talks to EKS via its ServiceAccount (no Kind kubeconfig).
 
+### Optional: Karpenter (node autoscaling)
+
+Keep the managed node as bootstrap; let Karpenter add/remove nodes when pods
+are Pending or idle:
+
+```bash
+./scripts/install-karpenter.sh
+./scripts/demo-karpenter-scale.sh          # force a scale-up
+./scripts/demo-karpenter-scale.sh cleanup  # then wait ~5m for consolidation
+```
+
+See `deploy/karpenter/` (`EC2NodeClass` + `NodePool`).
+
 Local image check (optional):
 
 ```bash
