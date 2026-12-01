@@ -186,26 +186,52 @@ jobs:
           kubectl apply -f deploy/k8s/service.yaml
           kubectl -n "$K8S_NAMESPACE" rollout status deployment/k8s-triage-agent --timeout=300s
 
-      - name: Show service endpoint
+      - name: Publish Streamlit URL
+        id: endpoint
         env:
           IMAGE_SHA: ${{ needs.build-and-push.outputs.image_sha }}
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
-          IMAGE_URI="${ECR_REGISTRY}/${ECR_REPOSITORY}:${IMAGE_SHA}"
+          set -euo pipefail
+          echo "Waiting for LoadBalancer hostname (ELB can take 1–3 minutes)..."
+          LB=""
+          for i in $(seq 1 36); do
+            LB="$(kubectl -n "$K8S_NAMESPACE" get svc k8s-triage-agent \
+              -o jsonpath='{.status.loadBalancer.ingress[0].hostname}{.status.loadBalancer.ingress[0].ip}' 2>/dev/null || true)"
+            if [[ -n "${LB}" ]]; then
+              break
+            fi
+            echo "  attempt ${i}/36: not ready yet"
+            sleep 5
+          done
+
+          echo
+          kubectl -n "$K8S_NAMESPACE" get deploy,svc,pods -o wide
+          echo
+
+          if [[ -z "${LB}" ]]; then
+            echo "::error::LoadBalancer hostname still empty after waiting. Check: kubectl -n triage get svc k8s-triage-agent"
+            exit 1
+          fi
+
+          URL="http://${LB}"
+          echo "url=${URL}" >> "$GITHUB_OUTPUT"
+
+          # Visible in the step log (not only the Summary tab).
+          echo "=========================================="
+          echo "Streamlit URL: ${URL}"
+          echo "=========================================="
+          echo "::notice title=Streamlit URL::${URL}"
+
           {
             echo "### Deployed to EKS"
+            echo
+            echo "**Streamlit URL:** [${URL}](${URL})"
+            echo
             echo "- namespace: \`${K8S_NAMESPACE}\`"
             echo "- image tag: \`${IMAGE_SHA}\`"
             echo
             echo '```'
             kubectl -n "$K8S_NAMESPACE" get deploy,svc,pods -o wide
             echo '```'
-            echo
-            LB="$(kubectl -n "$K8S_NAMESPACE" get svc k8s-triage-agent -o jsonpath='{.status.loadBalancer.ingress[0].hostname}{.status.loadBalancer.ingress[0].ip}')"
-            if [[ -n "${LB}" ]]; then
-              echo "Streamlit URL (once the load balancer is ready): http://${LB}"
-            else
-              echo "LoadBalancer hostname not ready yet — check:"
-              echo '`kubectl -n triage get svc k8s-triage-agent`'
-            fi
           } >> "$GITHUB_STEP_SUMMARY"
