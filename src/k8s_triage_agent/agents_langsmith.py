@@ -23,6 +23,10 @@ Run (from the project root, after ``pip install -e .``):
     python -c "from k8s_triage_agent.agents_langsmith import main; raise SystemExit(main())"
     # or:
     python -m k8s_triage_agent.agents_langsmith "Why is my-nginx not running?"
+
+Streamlit UI (LangSmith prompts, optional cache refresh without process restart):
+
+    streamlit run frontend/app_langsmith.py
 """
 
 from __future__ import annotations
@@ -61,6 +65,7 @@ from .prompts import (
     EXECUTOR_PROMPT_NAME,
     PLANNER_PROMPT_NAME,
     RESPONDER_PROMPT_NAME,
+    clear_prompt_cache,
     load_system_prompt,
 )
 from .tools import TOOL_LIST, TOOLS
@@ -112,8 +117,15 @@ class PlanExecuteState(TypedDict):
     guardrail_message: str
 
 
-def build_agent(llm=None, planner_llm=None):
-    """Build the plan-and-execute graph using LangSmith-managed system prompts."""
+def build_agent(llm=None, planner_llm=None, *, refresh_prompts: bool = False):
+    """Build the plan-and-execute graph using LangSmith-managed system prompts.
+
+    Set ``refresh_prompts=True`` to clear the in-process LangSmith pull cache
+    before loading, so edits in Prompt Hub apply without restarting the process.
+    """
+    if refresh_prompts:
+        clear_prompt_cache()
+
     # gpt-6-luna only allows the default temperature (1); do not pass temperature=0
     llm = llm or ChatOpenAI(model=WORKER_MODEL)
     planner_llm = planner_llm or ChatOpenAI(model=PLANNER_MODEL)

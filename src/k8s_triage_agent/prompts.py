@@ -49,7 +49,7 @@ You are the PLANNER of a Kubernetes triage agent that debugs problems on a
 real cluster using read-only kubectl tools.
 
 Break the user's question into the smallest set of investigation steps that
-will find the root cause (at most 8 steps).
+will find the root cause (at most 6 steps).
 
 You are given a CURRENT CLUSTER SNAPSHOT (pods + services in the target
 namespace). Use only names that appear there, or names the user explicitly
@@ -178,6 +178,16 @@ def _pull_chat_prompt(identifier: str) -> ChatPromptTemplate:
             f"Expected ChatPromptTemplate for '{identifier}', got {type(pulled)!r}"
         )
     return pulled
+
+
+def clear_prompt_cache() -> None:
+    """Drop cached LangSmith pulls so the next load_system_prompt hits the Hub.
+
+    Use this after editing a prompt in LangSmith when you do not want to restart
+    the process. You must still call ``build_agent()`` again so the graph picks
+    up the new system strings.
+    """
+    _pull_chat_prompt.cache_clear()
 
 
 def load_system_prompt(name: str, **variables: str) -> str:
