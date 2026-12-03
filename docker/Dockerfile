@@ -37,7 +37,7 @@ RUN --mount=type=cache,target=/root/.cache/pip \
 # pyproject.toml declares readme="README.md"; stub it so hatch does not need
 # the real README (.dockerignore omits *.md).
 COPY pyproject.toml ./
-RUN printf '%s\n' '# llmops-book' > README.md
+RUN printf '%s\n' '# Practical-Forward-Deployed-AI-Engineering-Book' > README.md
 COPY src ./src
 RUN --mount=type=cache,target=/root/.cache/pip \
     pip install --no-deps .
