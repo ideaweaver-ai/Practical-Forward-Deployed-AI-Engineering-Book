@@ -31,9 +31,15 @@ eval = [
     "mlflow>=2.14.0",
     "dagshub>=0.3.0",
 ]
+# Optional Jev/TypeSafe path (agent_jev / guards_jev / tools_jev).
+# Hub runtime image does not need this.
+jev = [
+    "typesafe-sdk>=0.7.5",
+]
 
 [project.scripts]
 k8s-triage = "k8s_triage_agent.agent:main"
+k8s-triage-jev = "k8s_triage_agent.agent_jev:main"
 
 [build-system]
 requires = ["hatchling"]
