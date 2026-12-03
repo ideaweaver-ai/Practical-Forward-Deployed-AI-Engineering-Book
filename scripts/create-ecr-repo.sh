@@ -19,22 +19,25 @@
 
 set -euo pipefail
 
-prompt_required() {
-  # $1 = env var name, $2 = prompt label
+# Lab defaults (press Enter to accept).
+DEFAULT_AWS_REGION="us-west-2"
+DEFAULT_ECR_REPOSITORY="k8s-triage-agent"
+
+prompt_with_default() {
+  # $1 = env var name, $2 = prompt label, $3 = default
   local var_name="$1"
   local label="$2"
+  local default="$3"
   local current="${!var_name:-}"
   if [[ -n "${current}" ]]; then
     echo "${label}: ${current} (from env)"
     return 0
   fi
   local value=""
-  while [[ -z "${value}" ]]; do
-    read -r -p "${label}: " value
-    if [[ -z "${value}" ]]; then
-      echo "error: ${label} is required" >&2
-    fi
-  done
+  read -r -p "${label} [${default}]: " value
+  if [[ -z "${value}" ]]; then
+    value="${default}"
+  fi
   printf -v "${var_name}" '%s' "${value}"
 }
 
@@ -71,11 +74,11 @@ if ! command -v aws >/dev/null 2>&1; then
 fi
 
 echo "Create (or reuse) an ECR repository for the triage CD image."
-echo "Press Enter only after typing a value (region and name are required)."
+echo "Press Enter to accept the default shown in [brackets]."
 echo
 
-prompt_required AWS_REGION "AWS region (e.g. us-west-2)"
-prompt_required ECR_REPOSITORY "ECR repository name (e.g. k8s-triage-agent)"
+prompt_with_default AWS_REGION "AWS region" "${DEFAULT_AWS_REGION}"
+prompt_with_default ECR_REPOSITORY "ECR repository name" "${DEFAULT_ECR_REPOSITORY}"
 prompt_optional_bool ECR_SCAN_ON_PUSH "Scan images on push (true/false)" true
 prompt_optional_bool ECR_IMMUTABLE_TAGS "Immutable image tags (true/false)" false
 

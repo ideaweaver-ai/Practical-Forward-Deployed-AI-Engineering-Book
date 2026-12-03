@@ -24,21 +24,20 @@ KARPENTER_VERSION="${KARPENTER_VERSION:-1.15.3}"
 AWS_PARTITION="${AWS_PARTITION:-aws}"
 ENABLE_ZONAL_SHIFT="${ENABLE_ZONAL_SHIFT:-false}"
 
-prompt_required() {
+prompt_with_default() {
   local var_name="$1"
   local label="$2"
+  local default="$3"
   local current="${!var_name:-}"
   if [[ -n "${current}" ]]; then
     echo "${label}: ${current} (from env)"
     return 0
   fi
   local value=""
-  while [[ -z "${value}" ]]; do
-    read -r -p "${label}: " value
-    if [[ -z "${value}" ]]; then
-      echo "error: ${label} is required" >&2
-    fi
-  done
+  read -r -p "${label} [${default}]: " value
+  if [[ -z "${value}" ]]; then
+    value="${default}"
+  fi
   printf -v "${var_name}" '%s' "${value}"
 }
 
@@ -56,9 +55,10 @@ need_cmd kubectl
 need_cmd curl
 
 echo "Install Karpenter on an existing EKS cluster (lab)."
+echo "Press Enter to accept the default shown in [brackets]."
 echo
-prompt_required AWS_REGION "AWS region (e.g. us-west-2)"
-prompt_required EKS_CLUSTER_NAME "EKS cluster name (e.g. k8s-triage)"
+prompt_with_default AWS_REGION "AWS region" "us-west-2"
+prompt_with_default EKS_CLUSTER_NAME "EKS cluster name" "k8s-triage"
 
 export AWS_DEFAULT_REGION="${AWS_REGION}"
 CLUSTER_NAME="${EKS_CLUSTER_NAME}"

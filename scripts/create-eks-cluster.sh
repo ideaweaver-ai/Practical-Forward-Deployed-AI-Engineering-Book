@@ -22,24 +22,6 @@
 
 set -euo pipefail
 
-prompt_required() {
-  local var_name="$1"
-  local label="$2"
-  local current="${!var_name:-}"
-  if [[ -n "${current}" ]]; then
-    echo "${label}: ${current} (from env)"
-    return 0
-  fi
-  local value=""
-  while [[ -z "${value}" ]]; do
-    read -r -p "${label}: " value
-    if [[ -z "${value}" ]]; then
-      echo "error: ${label} is required" >&2
-    fi
-  done
-  printf -v "${var_name}" '%s' "${value}"
-}
-
 prompt_with_default() {
   local var_name="$1"
   local label="$2"
@@ -67,10 +49,11 @@ if ! command -v eksctl >/dev/null 2>&1; then
 fi
 
 echo "Create a 1-node EKS cluster for the triage agent workload."
+echo "Press Enter to accept the default shown in [brackets]."
 echo
 
-prompt_required AWS_REGION "AWS region (e.g. us-west-2)"
-prompt_required EKS_CLUSTER_NAME "EKS cluster name (e.g. k8s-triage)"
+prompt_with_default AWS_REGION "AWS region" "us-west-2"
+prompt_with_default EKS_CLUSTER_NAME "EKS cluster name" "k8s-triage"
 prompt_with_default EKS_NODE_TYPE "EC2 node type (lab recommendation: t3.xlarge)" "t3.xlarge"
 prompt_with_default EKS_K8S_VERSION "Kubernetes version" "1.37"
 prompt_with_default EKS_NODE_VOLUME_GB "Node root volume GiB" "50"

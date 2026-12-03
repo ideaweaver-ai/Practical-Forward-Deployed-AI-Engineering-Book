@@ -54,11 +54,13 @@ prompt_required() {
 }
 
 ask_optional_secret() {
-  # $1 = VAR name, $2 = prompt question, $3 = value prompt, $4 = is_secret (true/false)
+  # $1 = VAR name, $2 = prompt question, $3 = value prompt,
+  # $4 = is_secret (true/false), $5 = optional default (empty = required)
   local var_name="$1"
   local question="$2"
   local value_label="$3"
   local is_secret="${4:-false}"
+  local default="${5:-}"
   local current="${!var_name:-}"
   if [[ -n "${current}" ]]; then
     echo "${var_name}: (from env) — will be set as a GitHub secret"
@@ -71,12 +73,19 @@ ask_optional_secret() {
     y|Y|yes|YES)
       printf -v "SET_${var_name}" '%s' "true"
       local value=""
+      local prompt_label="${value_label}"
+      if [[ -n "${default}" ]]; then
+        prompt_label="${value_label} [${default}]"
+      fi
       while [[ -z "${value}" ]]; do
         if [[ "${is_secret}" == "true" ]]; then
-          read -r -s -p "${value_label}: " value
+          read -r -s -p "${prompt_label}: " value
           echo
         else
-          read -r -p "${value_label}: " value
+          read -r -p "${prompt_label}: " value
+        fi
+        if [[ -z "${value}" && -n "${default}" ]]; then
+          value="${default}"
         fi
         if [[ -z "${value}" ]]; then
           echo "error: ${value_label} is required when enabling this option" >&2
@@ -96,13 +105,15 @@ prompt_required AWS_SECRET_ACCESS_KEY "AWS_SECRET_ACCESS_KEY" true
 
 ask_optional_secret ECR_REPOSITORY \
   "Also set ECR_REPOSITORY as a GitHub secret?" \
-  "ECR_REPOSITORY (e.g. k8s-triage-agent)" \
-  false
+  "ECR_REPOSITORY" \
+  false \
+  "k8s-triage-agent"
 
 ask_optional_secret EKS_CLUSTER_NAME \
   "Also set EKS_CLUSTER_NAME as a GitHub secret?" \
-  "EKS_CLUSTER_NAME (e.g. k8s-triage)" \
-  false
+  "EKS_CLUSTER_NAME" \
+  false \
+  "k8s-triage"
 
 ask_optional_secret OPENAI_API_KEY \
   "Also set OPENAI_API_KEY as a GitHub secret (required for EKS deploy)?" \
