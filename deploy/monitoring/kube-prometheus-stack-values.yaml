@@ -1,7 +1,7 @@
 # Lab-sized kube-prometheus-stack for a 1-node (or small) EKS cluster.
 # Install: ./scripts/install-prometheus-grafana.sh
 
-fullname:
+grafana:
   enabled: true
   adminPassword: "triage-lab" # change after first login in a shared account
   service:

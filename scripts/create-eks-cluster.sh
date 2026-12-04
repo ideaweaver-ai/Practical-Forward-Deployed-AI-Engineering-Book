@@ -123,3 +123,4 @@ echo "       ./scripts/install-cloudwatch-observability.sh"
 echo "       ./scripts/install-prometheus-grafana.sh"
 echo
 echo "Remember: .github/workflows/cd.yaml AWS_REGION must match ${AWS_REGION}."
+echo "Tear down later: ./scripts/delete-eks-cluster.sh"
