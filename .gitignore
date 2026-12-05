@@ -233,6 +233,9 @@ chapters/
 *.docx
 *.pdf
 
-# Offline eval artifacts
-eval_results/
+# Offline eval artifacts (keep one checked-in sample report for readers)
+eval_results/*
+!eval_results/reports/
+eval_results/reports/*
+!eval_results/reports/agent_eval_20261129_2050.md
 .deepeval/

@@ -166,7 +166,10 @@ python -m evals.eval_agent --only 1 3      # by 1-based index
 python -m evals.eval_agent --id triage_01_imagepull
 ```
 
-Reports land in `eval_results/reports/` (gitignored).
+> **NOTE for readers:** New eval runs write under `eval_results/reports/`, which
+> is gitignored (local lab artifacts). One sample report is checked in for
+> reference:
+> [`eval_results/reports/agent_eval_20261129_2050.md`](eval_results/reports/agent_eval_20261129_2050.md).
 
 ## Log experiments to DagsHub
 
