@@ -239,3 +239,6 @@ eval_results/*
 eval_results/reports/*
 !eval_results/reports/agent_eval_20261129_2050.md
 .deepeval/
+
+# Self-hosted MLflow tracking data (SQLite + artifacts)
+mlflow-data/

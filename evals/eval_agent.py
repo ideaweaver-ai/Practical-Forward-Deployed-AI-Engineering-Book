@@ -20,6 +20,9 @@ Run (from the project root, with Kind lab up and OPENAI_API_KEY set):
     python -m evals.eval_agent --id triage_01_imagepull
 
 Then open eval_results/reports/agent_eval_<date>_<time>.md.
+
+Note: eval_results/ is gitignored and is not shipped in the repo. The runner
+creates it locally when you run this module.
 """
 
 from __future__ import annotations

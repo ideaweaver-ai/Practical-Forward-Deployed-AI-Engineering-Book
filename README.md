@@ -193,6 +193,22 @@ python -m k8s_triage_agent.experimentation.execute_experiment_pipeline
 python -m k8s_triage_agent.experimentation.execute_experiment_pipeline --only 1 6
 ```
 
+## Log experiments to a self-hosted MLflow server
+
+Same eval logging shape as DagsHub, but against a local tracking server
+(SQLite + filesystem). DagsHub modules are unchanged.
+
+```bash
+pip install -e ".[eval]"
+./scripts/start-mlflow-server.sh          # terminal 1 → http://127.0.0.1:5000
+# optional smoke test:
+python scripts/mlflow-first-run-example.py
+python -m k8s_triage_agent.experimentation.execute_local_mlflow_pipeline --only 1 2
+```
+
+Set `MLFLOW_TRACKING_URI` / `MLFLOW_EXPERIMENT_NAME` in `.env` if you change
+defaults. Experiment data lives in gitignored `mlflow-data/`.
+
 ## CD: ECR + EKS
 
 [`.github/workflows/cd.yaml`](.github/workflows/cd.yaml):
