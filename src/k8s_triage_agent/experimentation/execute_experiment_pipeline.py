@@ -55,19 +55,36 @@ CODE_PACKAGE_GLOBS = (
 )
 
 
-def flatten_params(params_dict: dict) -> dict:
-    """Flatten nested params: {"agent": {"k": v}} -> {"k": v}."""
+def _mlflow_param_value(value):
+    """MLflow params must be scalars; stringify lists / other values."""
+    if value is None:
+        return ""
+    if isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, list):
+        return ",".join(str(item) for item in value)
+    return str(value)
+
+
+def flatten_params(params_dict: dict, prefix: str = "") -> dict:
+    """Flatten nested params with section prefixes.
+
+    ``{"evals": {"judge_model": "x"}, "guards": {"judge_model": "y"}}``
+    becomes ``evals_judge_model`` / ``guards_judge_model`` so leaf names
+    that repeat across sections do not collide.
+    """
     flat: dict = {}
     for key, value in params_dict.items():
-        items = (
-            flatten_params(value).items()
-            if isinstance(value, dict)
-            else [(key, value)]
-        )
-        for flat_key, flat_value in items:
-            if flat_key in flat:
-                raise ValueError(f"Duplicate key found: {flat_key}")
-            flat[flat_key] = flat_value
+        full_key = f"{prefix}_{key}" if prefix else key
+        if isinstance(value, dict):
+            for flat_key, flat_value in flatten_params(value, full_key).items():
+                if flat_key in flat:
+                    raise ValueError(f"Duplicate key found: {flat_key}")
+                flat[flat_key] = flat_value
+        else:
+            if full_key in flat:
+                raise ValueError(f"Duplicate key found: {full_key}")
+            flat[full_key] = _mlflow_param_value(value)
     return flat
 
 
